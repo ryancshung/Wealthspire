@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>Wealthspire | 區間極速查詢</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --secondary: #334155;
+      --bg-dark: #0f172a;
+      --card-bg: rgba(30, 41, 59, 0.95);
+      --text-main: #f8fafc;
+      --text-dim: #94a3b8;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #10b981;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+    body { background-color: var(--bg-dark); color: var(--text-main); background-image: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 100%); min-height: 100vh; }
+    .app-container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+    
+    .hero { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+    .hero h1 { font-size: 2rem; font-weight: 800; background: linear-gradient(to right, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .status-pill { background: var(--card-bg); padding: 0.5rem 1rem; border-radius: 99px; border: 1px solid var(--border); font-size: 0.875rem; color: var(--accent); backdrop-filter: blur(8px); }
+
+    .controls-card { background: var(--card-bg); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border); display: grid; grid-template-columns: 2fr 1.5fr 1.5fr 1.5fr; gap: 1rem; align-items: flex-end; margin-bottom: 2rem; }
+    .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    label { font-size: 0.875rem; color: var(--text-dim); font-weight: 600; }
+    input { background: #1e293b; border: 1px solid var(--border); padding: 0.7rem; border-radius: 0.5rem; color: white; outline: none; width: 100%; transition: 0.2s; }
+    input:focus { border-color: var(--primary); }
+
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+
+    .primary-btn, .secondary-btn { padding: 0.7rem 1.2rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; border: none; white-space: nowrap; text-align: center; color: white; transition: 0.2s; height: 46px; width: 100%; }
+    .primary-btn { background: var(--primary); }
+    .secondary-btn { background: var(--secondary); border: 1px solid var(--border); }
+    
+    .action-group { display: flex; gap: 0.5rem; }
+
+    .card { background: var(--card-bg); border-radius: 1rem; border: 1px solid var(--border); overflow: hidden; backdrop-filter: blur(12px); }
+    .table-container { overflow-x: auto; max-height: 600px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { padding: 1rem; background: rgba(255,255,255,0.05); color: var(--text-dim); font-size: 0.8rem; text-align: left; position: sticky; top: 0; z-index: 10; }
+    td { padding: 1rem; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .loader-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+    .spinner { width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.1); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hidden { display: none !important; }
+    .empty-state { text-align: center; padding: 4rem; color: var(--text-dim); }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="hero">
+      <h1>Wealthspire</h1>
+      <div class="status-pill">優化查詢模式</div>
+    </header>
+
+    <main class="content">
+      <div class="controls-card">
+        <div class="input-group">
+          <label>股票搜尋</label>
+          <input type="text" id="search-input" placeholder="代號或名稱">
+        </div>
+        <div class="input-group">
+          <label>起始日期</label>
+          <input type="date" id="start-date">
+        </div>
+        <div class="input-group">
+          <label>結束日期</label>
+          <input type="date" id="end-date">
+        </div>
+        <div class="action-group">
+          <button id="search-btn" class="primary-btn">查詢</button>
+          <button id="sync-btn" class="secondary-btn">同步</button>
+        </div>
+      </div>
+
+      <div class="table-container card">
+        <table>
+          <thead><tr><th>日期</th><th>代號</th><th>名稱</th><th>收盤</th><th>開盤</th><th>最高</th><th>最低</th><th>成交量</th></tr></thead>
+          <tbody id="table-body"><tr><td colspan="8" class="empty-state">請輸入區間進行查詢</td></tr></tbody>
+        </table>
+      </div>
+    </main>
+
+    <div id="loader" class="loader-overlay hidden">
+      <div class="spinner"></div>
+      <p id="loader-text" style="margin-top: 1rem; color: white;">正在檢索大量資料，請稍候...</p>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 您最新的 GAS 網址已填入下方 (第 107 行)
+     */
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwgPuaRQUJylALK6xnIIq4kpW_IzaQtNyv-qrm95eIGWUcpF3MeNwoWyrw9N4mgZXUd/exec"; 
+
+    function jsonp(action, params = {}) {
+      return new Promise((resolve, reject) => {
+        const callbackName = 'jsonp_callback_' + Math.round(100000 * Math.random());
+        window[callbackName] = function(data) {
+          delete window[callbackName];
+          document.body.removeChild(script);
+          resolve(data);
+        };
+        const queryString = Object.keys(params).map(key => `${key}=${encodeURIComponent(params[key])}`).join('&');
+        const url = `${GAS_WEB_APP_URL}?api=true&action=${action}&callback=${callbackName}&${queryString}`;
+        const script = document.createElement('script');
+        script.src = url;
+        script.onerror = () => reject(new Error("連線失敗"));
+        document.body.appendChild(script);
+      });
+    }
+
+    const elements = {
+      searchBtn: document.getElementById('search-btn'),
+      syncBtn: document.getElementById('sync-btn'),
+      startDate: document.getElementById('start-date'),
+      endDate: document.getElementById('end-date'),
+      searchInput: document.getElementById('search-input'),
+      tableBody: document.getElementById('table-body'),
+      loader: document.getElementById('loader'),
+      loaderText: document.getElementById('loader-text')
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const today = new Date();
+      const lastWeek = new Date();
+      lastWeek.setDate(today.getDate() - 3); // 預設 3 天比較快
+      elements.startDate.value = lastWeek.toISOString().split('T')[0];
+      elements.endDate.value = today.toISOString().split('T')[0];
+    });
+
+    elements.searchBtn.onclick = () => {
+      const start = elements.startDate.value;
+      const end = elements.endDate.value;
+      const keyword = elements.searchInput.value;
+      showLoader(true, '優化檢索中，請稍候...');
+      jsonp('getStockHistory', { query: JSON.stringify({ startDate: start, endDate: end, keyword: keyword }) })
+        .then(data => { renderTable(data); showLoader(false); });
+    };
+
+    elements.syncBtn.onclick = () => {
+      showLoader(true, '智慧同步中...');
+      jsonp('fetchDailyStockData').then(msg => { alert(msg); }).catch(err => { alert("同步失敗: " + err); }).finally(() => showLoader(false));
+    };
+
+    function renderTable(data) {
+      elements.tableBody.innerHTML = '';
+      if (data.length === 0) { elements.tableBody.innerHTML = '<tr><td colspan="8" class="empty-state">此區間查無資料</td></tr>'; return; }
+      data.sort((a, b) => new Date(b.trade_date) - new Date(a.trade_date));
+      data.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${row.trade_date}</td><td>${row.stock_code}</td><td>${row.stock_name}</td><td>${row.close_price}</td><td>${row.open_price}</td><td>${row.high_price}</td><td>${row.low_price}</td><td>${new Intl.NumberFormat().format(row.trade_volume)}</td>`;
+        elements.tableBody.appendChild(tr);
+      });
+    }
+
+    function showLoader(show, text) { if (text) elements.loaderText.textContent = text; elements.loader.classList.toggle('hidden', !show); }
+  </script>
+</body>
+</html>

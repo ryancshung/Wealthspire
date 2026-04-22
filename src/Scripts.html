@@ -1,0 +1,151 @@
+<script>
+  // GitHub Pages 設定：如果您部署到 GitHub，請將此處改為您的 Web App URL
+  const GAS_WEB_APP_URL = ""; 
+
+  const elements = {
+    searchBtn: document.getElementById('search-btn'),
+    syncBtn: document.getElementById('sync-btn'),
+    calendarBtn: document.getElementById('calendar-btn'),
+    searchInput: document.getElementById('search-input'),
+    dateSelect: document.getElementById('date-select'),
+    tableBody: document.getElementById('table-body'),
+    loader: document.getElementById('loader'),
+    loaderText: document.getElementById('loader-text'),
+    latestUpdate: document.getElementById('latest-update'),
+    // Modal elements
+    calModal: document.getElementById('calendar-modal'),
+    calDateInput: document.getElementById('cal-date-input'),
+    calStatusSelect: document.getElementById('cal-status-select'),
+    calSaveBtn: document.getElementById('cal-save-btn'),
+    calCloseBtn: document.getElementById('cal-close-btn')
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initApp();
+  });
+
+  function initApp() {
+    refreshDates();
+    // 設定日曆預設日期為今天
+    const today = new Date().toISOString().split('T')[0];
+    elements.calDateInput.value = today.startsWith('2026') ? today : '2026-01-01';
+  }
+
+  // 自動判斷呼叫方式 (GAS 內部 vs 外部 API)
+  function callGAS(action, params = {}) {
+    return new Promise((resolve, reject) => {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)[action](params);
+      } else {
+        // GitHub Pages 模式：使用 fetch
+        const url = `${GAS_WEB_APP_URL}?api=true&action=${action}&query=${encodeURIComponent(JSON.stringify(params))}`;
+        fetch(url).then(res => res.json()).then(resolve).catch(reject);
+      }
+    });
+  }
+
+  function refreshDates(callback) {
+    showLoader(true, '載入中...');
+    callGAS('getAvailableDates')
+      .then(dates => {
+        elements.dateSelect.innerHTML = '<option value="">選擇日期</option>';
+        dates.forEach(date => {
+          const opt = document.createElement('option');
+          opt.value = date;
+          opt.textContent = date;
+          elements.dateSelect.appendChild(opt);
+        });
+        if (dates.length > 0) {
+          elements.latestUpdate.textContent = `最新交易日：${dates[0]}`;
+        }
+        showLoader(false);
+        if (callback) callback();
+      });
+  }
+
+  elements.searchBtn.addEventListener('click', performSearch);
+  
+  elements.syncBtn.addEventListener('click', () => {
+    showLoader(true, '智慧同步中... (收盤前會同步前一交易日)');
+    callGAS('fetchDailyStockData')
+      .then(msg => {
+        alert(msg);
+        refreshDates(() => {
+          if (elements.dateSelect.options.length > 1) {
+            elements.dateSelect.selectedIndex = 1;
+            performSearch();
+          }
+        });
+      })
+      .catch(err => { alert('同步失敗: ' + err); showLoader(false); });
+  });
+
+  function performSearch() {
+    showLoader(true, '查詢中...');
+    const query = {
+      startDate: elements.dateSelect.value,
+      endDate: elements.dateSelect.value,
+      keyword: elements.searchInput.value
+    };
+    callGAS('getStockHistory', query).then(data => {
+      renderTable(data);
+      showLoader(false);
+    });
+  }
+
+  // Modal 邏輯
+  elements.calendarBtn.addEventListener('click', () => elements.calModal.classList.remove('hidden'));
+  elements.calCloseBtn.addEventListener('click', () => elements.calModal.classList.add('hidden'));
+  elements.calSaveBtn.addEventListener('click', () => {
+    showLoader(true, '儲存設定中...');
+    const date = elements.calDateInput.value;
+    const isTrading = elements.calStatusSelect.value;
+    
+    // 注意：GitHub 模式需要特殊的 API 處理，此處先以 GAS 內部邏輯示範
+    if (typeof google !== 'undefined') {
+      google.script.run.withSuccessHandler(() => {
+        alert('修改成功！');
+        elements.calModal.classList.add('hidden');
+        showLoader(false);
+      }).updateCalendarDay(date, isTrading);
+    } else {
+       // GitHub 模式
+       const url = `${GAS_WEB_APP_URL}?api=true&action=updateCalendar&date=${date}&isTrading=${isTrading}`;
+       fetch(url).then(res => res.json()).then(() => {
+          alert('修改成功！');
+          elements.calModal.classList.add('hidden');
+          showLoader(false);
+       });
+    }
+  });
+
+  function renderTable(data) {
+    elements.tableBody.innerHTML = '';
+    if (data.length === 0) {
+      elements.tableBody.innerHTML = '<tr><td colspan="8" class="empty-state">查無資料</td></tr>';
+      return;
+    }
+    data.forEach(row => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${row.trade_date}</td>
+        <td style="color: #818cf8; font-weight: 600;">${row.stock_code}</td>
+        <td>${row.stock_name}</td>
+        <td style="font-weight: 700;">${row.close_price}</td>
+        <td>${row.open_price}</td>
+        <td style="color: #f87171;">${row.high_price}</td>
+        <td style="color: #4ade80;">${row.low_price}</td>
+        <td>${formatNumber(row.trade_volume)}</td>
+      `;
+      elements.tableBody.appendChild(tr);
+    });
+  }
+
+  function formatNumber(num) { return new Intl.NumberFormat().format(num); }
+  function showLoader(show, text) { 
+    if (text) elements.loaderText.textContent = text;
+    elements.loader.classList.toggle('hidden', !show); 
+  }
+</script>

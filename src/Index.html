@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>Wealthspire 2026</title>
+  <?!= HtmlService.createHtmlOutputFromFile('Styles').getContent(); ?>
+</head>
+<body>
+  <div class="app-container">
+    <header class="hero">
+      <div class="hero-content">
+        <h1>Wealthspire 2026</h1>
+        <p>台股行情資料庫 (自 2026/01/01 起)</p>
+      </div>
+      <div class="status-pill" id="latest-update">載入中...</div>
+    </header>
+
+    <main class="content">
+      <div class="controls-card">
+        <div class="search-group">
+          <label for="search-input">股票搜尋</label>
+          <input type="text" id="search-input" placeholder="代號或名稱">
+        </div>
+        
+        <div class="date-group">
+          <label for="date-select">交易日期</label>
+          <select id="date-select">
+            <option value="">載入日期中...</option>
+          </select>
+        </div>
+
+        <div class="button-group">
+          <button id="search-btn" class="primary-btn">執行查詢</button>
+          <button id="sync-btn" class="secondary-btn">同步今日資料</button>
+          <button id="calendar-btn" class="ghost-btn">📅 管理日曆</button>
+        </div>
+      </div>
+
+      <div class="table-container card">
+        <table id="stock-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>代號</th>
+              <th>名稱</th>
+              <th>收盤</th>
+              <th>開盤</th>
+              <th>最高</th>
+              <th>最低</th>
+              <th>成交量</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr>
+              <td colspan="8" class="empty-state">請選擇條件並點擊查詢</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- 日曆管理 Modal -->
+    <div id="calendar-modal" class="modal hidden">
+      <div class="modal-content card">
+        <h3>交易日管理 (2026)</h3>
+        <p style="color: var(--text-dim); font-size: 0.8rem; margin-bottom: 1.5rem;">手動設定特定日期是否開市</p>
+        
+        <div class="modal-body">
+          <div class="form-item">
+            <label>選擇日期</label>
+            <input type="date" id="cal-date-input" min="2026-01-01" max="2026-12-31">
+          </div>
+          <div class="form-item">
+            <label>交易狀態</label>
+            <select id="cal-status-select">
+              <option value="true">開市 (交易日)</option>
+              <option value="false">休市 (非交易日)</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button id="cal-close-btn" class="secondary-btn">取消</button>
+          <button id="cal-save-btn" class="primary-btn">儲存修改</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loader" class="loader-overlay hidden">
+      <div class="spinner"></div>
+      <p id="loader-text" style="margin-top: 1rem; color: white;">處理中...</p>
+    </div>
+
+    <footer class="footer">
+      <p>© 2026 Wealthspire. Built with Vibe.</p>
+    </footer>
+  </div>
+
+  <?!= HtmlService.createHtmlOutputFromFile('Scripts').getContent(); ?>
+</body>
+</html>
